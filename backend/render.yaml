@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: gopratle-booking-api
+    env: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: MONGODB_URI
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: REASSIGNMENT_CAP
+        value: 2
+      - key: REASSIGNMENT_CUTOFF_HOURS
+        value: 24
+      - key: MONGODB_TRANSACTIONS
+        value: auto

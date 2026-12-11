@@ -1,0 +1,32 @@
+{
+  "name": "gopratle-backend",
+  "version": "1.0.0",
+  "description": "GoPratle Event Operations & Reassignment API",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node scripts/seed.js",
+    "test": "node --test tests/*.test.js",
+    "postman": "newman run postman/GoPratle-Booking-Reassignment.postman_collection.json"
+  },
+  "keywords": [
+    "gopratle",
+    "express",
+    "mongodb",
+    "mongoose"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "mongoose": "^8.9.5"
+  },
+  "devDependencies": {
+    "newman": "^6.2.3",
+    "supertest": "^7.0.0"
+  }
+}

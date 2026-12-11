@@ -1,0 +1,504 @@
+{
+  "info": {
+    "name": "GoPratle Booking & Intelligent Reassignment API",
+    "_postman_id": "a7b8c9d0-1234-4e56-89ab-0123456789ef",
+    "description": "Complete Postman collection covering health checks, requirement queries, client cancellation requests, admin cancellations, role enforcement, reassignment guardrails, 404/409/400/403 failure cases, and immutable audit logs.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api" },
+    { "key": "requirementId", "value": "" },
+    { "key": "needsReassignRequirementId", "value": "" },
+    { "key": "activeBookingId", "value": "" },
+    { "key": "activeProposalId", "value": "" },
+    { "key": "cancelledProposalId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01. Health Check (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Health check returns 200 OK', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Database is connected', () => {",
+              "  pm.expect(json.success).to.eql(true);",
+              "  pm.expect(json.data.database).to.eql('connected');",
+              "  pm.expect(json.data.guardrails.reassignmentCap).to.eql(2);",
+              "  pm.expect(json.data.guardrails.cutoffHours).to.eql(24);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["health"]
+        }
+      }
+    },
+    {
+      "name": "02. List Requirements & Dashboard Metrics (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('List requirements returns 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Returns 3 seeded requirements and metrics', () => {",
+              "  pm.expect(json.data.requirements.length).to.eql(3);",
+              "  pm.expect(json.data.metrics.totalRequirements).to.eql(3);",
+              "});",
+              "const booked = json.data.requirements.find(r => r.status === 'BOOKED');",
+              "const needs = json.data.requirements.find(r => r.status === 'NEEDS_REASSIGNMENT');",
+              "if (booked) {",
+              "  pm.collectionVariables.set('requirementId', booked._id);",
+              "  pm.collectionVariables.set('activeBookingId', booked.activeBookingId);",
+              "}",
+              "if (needs) {",
+              "  pm.collectionVariables.set('needsReassignRequirementId', needs._id);",
+              "}"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "x-role", "value": "admin" }],
+        "url": {
+          "raw": "{{baseUrl}}/requirements",
+          "host": ["{{baseUrl}}"],
+          "path": ["requirements"]
+        }
+      }
+    },
+    {
+      "name": "03. Get Requirement Details (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Requirement detail returns 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Includes computed guardrails', () => {",
+              "  pm.expect(json.data.requirement.guardrails).to.be.an('object');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "x-role", "value": "admin" }],
+        "url": {
+          "raw": "{{baseUrl}}/requirements/{{needsReassignRequirementId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["requirements", "{{needsReassignRequirementId}}"]
+        }
+      }
+    },
+    {
+      "name": "04. Failure - Non-Existent Requirement (404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Missing requirement returns 404', () => pm.response.to.have.status(404));",
+              "const json = pm.response.json();",
+              "pm.test('Error code is REQUIREMENT_NOT_FOUND', () => {",
+              "  pm.expect(json.error.code).to.eql('REQUIREMENT_NOT_FOUND');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "x-role", "value": "admin" }],
+        "url": {
+          "raw": "{{baseUrl}}/requirements/600000000000000000000000",
+          "host": ["{{baseUrl}}"],
+          "path": ["requirements", "600000000000000000000000"]
+        }
+      }
+    },
+    {
+      "name": "05. Get Requirement Proposals (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Proposals returns 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "const active = json.data.proposals.find(p => p.status === 'ACTIVE');",
+              "const cancelled = json.data.proposals.find(p => p.status === 'CANCELLED');",
+              "pm.test('Contains ACTIVE and CANCELLED proposals', () => {",
+              "  pm.expect(active).to.be.an('object');",
+              "  pm.expect(cancelled).to.be.an('object');",
+              "});",
+              "if (active) pm.collectionVariables.set('activeProposalId', active._id);",
+              "if (cancelled) pm.collectionVariables.set('cancelledProposalId', cancelled._id);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "x-role", "value": "admin" }],
+        "url": {
+          "raw": "{{baseUrl}}/requirements/{{needsReassignRequirementId}}/proposals",
+          "host": ["{{baseUrl}}"],
+          "path": ["requirements", "{{needsReassignRequirementId}}", "proposals"]
+        }
+      }
+    },
+    {
+      "name": "06. Get Requirement Booking History (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Booking history returns 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('History returns bookings and auditLogs arrays', () => {",
+              "  pm.expect(json.data.bookings).to.be.an('array');",
+              "  pm.expect(json.data.auditLogs).to.be.an('array');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "x-role", "value": "admin" }],
+        "url": {
+          "raw": "{{baseUrl}}/requirements/{{needsReassignRequirementId}}/history",
+          "host": ["{{baseUrl}}"],
+          "path": ["requirements", "{{needsReassignRequirementId}}", "history"]
+        }
+      }
+    },
+    {
+      "name": "07. Client Requests Cancellation Without Cancelling Booking (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Client cancellation request returns 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Booking status remains CONFIRMED', () => {",
+              "  pm.expect(json.data.booking.status).to.eql('CONFIRMED');",
+              "  pm.expect(json.data.auditLog.action).to.eql('CANCELLATION_REQUESTED');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-role", "value": "client" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Client requesting schedule review for keynote crew\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/bookings/{{activeBookingId}}/request-cancellation",
+          "host": ["{{baseUrl}}"],
+          "path": ["bookings", "{{activeBookingId}}", "request-cancellation"]
+        }
+      }
+    },
+    {
+      "name": "08. Failure - Client Attempts Direct Cancel (403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Client cancel rejected with 403 Forbidden', () => pm.response.to.have.status(403));",
+              "const json = pm.response.json();",
+              "pm.test('Error code is INSUFFICIENT_PERMISSIONS', () => {",
+              "  pm.expect(json.error.code).to.eql('INSUFFICIENT_PERMISSIONS');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-role", "value": "client" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Client attempting direct cancellation\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/bookings/{{activeBookingId}}/cancel",
+          "host": ["{{baseUrl}}"],
+          "path": ["bookings", "{{activeBookingId}}", "cancel"]
+        }
+      }
+    },
+    {
+      "name": "09. Failure - Missing Cancellation Reason (400)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Empty reason rejected with 400 Bad Request', () => pm.response.to.have.status(400));",
+              "const json = pm.response.json();",
+              "pm.test('Error code is MISSING_CANCELLATION_REASON', () => {",
+              "  pm.expect(json.error.code).to.eql('MISSING_CANCELLATION_REASON');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-role", "value": "admin" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/bookings/{{activeBookingId}}/cancel",
+          "host": ["{{baseUrl}}"],
+          "path": ["bookings", "{{activeBookingId}}", "cancel"]
+        }
+      }
+    },
+    {
+      "name": "10. Admin Cancels Active Booking (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Admin cancel succeeds with 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Booking is CANCELLED and requirement NEEDS_REASSIGNMENT', () => {",
+              "  pm.expect(json.data.booking.status).to.eql('CANCELLED');",
+              "  pm.expect(json.data.requirement.status).to.eql('NEEDS_REASSIGNMENT');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-role", "value": "admin" },
+          { "key": "x-actor", "value": "admin-postman" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Confirmed vendor withdrew due to logistics shortage\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/bookings/{{activeBookingId}}/cancel",
+          "host": ["{{baseUrl}}"],
+          "path": ["bookings", "{{activeBookingId}}", "cancel"]
+        }
+      }
+    },
+    {
+      "name": "11. Failure - Duplicate Cancellation (409)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Duplicate cancel rejected with 409 Conflict', () => pm.response.to.have.status(409));",
+              "const json = pm.response.json();",
+              "pm.test('Error code is BOOKING_ALREADY_CANCELLED', () => {",
+              "  pm.expect(json.error.code).to.eql('BOOKING_ALREADY_CANCELLED');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-role", "value": "admin" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Retrying cancellation on already cancelled booking\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/bookings/{{activeBookingId}}/cancel",
+          "host": ["{{baseUrl}}"],
+          "path": ["bookings", "{{activeBookingId}}", "cancel"]
+        }
+      }
+    },
+    {
+      "name": "12. Failure - Reassign Using Cancelled Proposal (409)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Cancelled proposal rejected with 409 Conflict', () => pm.response.to.have.status(409));",
+              "const json = pm.response.json();",
+              "pm.test('Error code is PROPOSAL_CANCELLED', () => {",
+              "  pm.expect(json.error.code).to.eql('PROPOSAL_CANCELLED');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-role", "value": "admin" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"proposalId\": \"{{cancelledProposalId}}\",\n  \"reason\": \"Should be rejected\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/requirements/{{needsReassignRequirementId}}/reassign",
+          "host": ["{{baseUrl}}"],
+          "path": ["requirements", "{{needsReassignRequirementId}}", "reassign"]
+        }
+      }
+    },
+    {
+      "name": "13. Admin Reassigns to Active Proposal (201)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Admin reassignment succeeds with 201 Created', () => pm.response.to.have.status(201));",
+              "const json = pm.response.json();",
+              "pm.test('Creates new CONFIRMED booking linked to prior booking', () => {",
+              "  pm.expect(json.data.booking.status).to.eql('CONFIRMED');",
+              "  pm.expect(json.data.booking.bookingType).to.eql('REASSIGNMENT');",
+              "  pm.expect(json.data.booking.reassignmentSequence).to.eql(1);",
+              "  pm.expect(json.data.previousBooking.status).to.eql('CANCELLED');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-role", "value": "admin" },
+          { "key": "x-actor", "value": "admin-postman" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"proposalId\": \"{{activeProposalId}}\",\n  \"reason\": \"Confirmed vetted replacement vendor\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/requirements/{{needsReassignRequirementId}}/reassign",
+          "host": ["{{baseUrl}}"],
+          "path": ["requirements", "{{needsReassignRequirementId}}", "reassign"]
+        }
+      }
+    },
+    {
+      "name": "14. Failure - Client Attempts Audit Logs (403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Client audit access rejected with 403 Forbidden', () => pm.response.to.have.status(403));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "x-role", "value": "client" }],
+        "url": {
+          "raw": "{{baseUrl}}/admin/audit-logs?page=1&limit=20",
+          "host": ["{{baseUrl}}"],
+          "path": ["admin", "audit-logs"],
+          "query": [
+            { "key": "page", "value": "1" },
+            { "key": "limit", "value": "20" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "15. Admin Audit Logs & Pagination (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Admin audit logs returns 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Returns paginated logs array', () => {",
+              "  pm.expect(json.data.logs).to.be.an('array');",
+              "  pm.expect(json.data.logs.length).to.be.above(0);",
+              "  pm.expect(json.data.pagination.page).to.eql(1);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "x-role", "value": "admin" }],
+        "url": {
+          "raw": "{{baseUrl}}/admin/audit-logs?page=1&limit=20",
+          "host": ["{{baseUrl}}"],
+          "path": ["admin", "audit-logs"],
+          "query": [
+            { "key": "page", "value": "1" },
+            { "key": "limit", "value": "20" }
+          ]
+        }
+      }
+    }
+  ]
+}
