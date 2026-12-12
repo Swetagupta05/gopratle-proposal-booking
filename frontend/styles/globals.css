@@ -8,6 +8,9 @@
   --border-hairline: #DDD6C8;
   --text-primary: #141923;
   --text-muted: #5C6574;
+  --font-serif: Georgia, 'Times New Roman', serif;
+  --font-sans: Arial, Helvetica, sans-serif;
+  --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
 }
 
 body {
